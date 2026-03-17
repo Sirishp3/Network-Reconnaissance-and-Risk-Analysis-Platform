@@ -1,343 +1,226 @@
-# Network-Reconnaissance-and-Risk-Analysis-Platform
+# Network Reconnaissance and Risk Analysis Platform
 
-
-## Final project scope
-
-**Project name:**
-**Intelligent Network Reconnaissance and Risk Analysis Platform**
-
-## What the finished project should do
-
-A user can:
-
-1. launch a scan on a host or subnet
-2. detect open TCP ports
-3. grab simple service banners
-4. store results in a database
-5. calculate a host risk score
-6. view results through an API
-7. run the full stack with Docker
+A Dockerized network scanning and risk analysis platform that performs port discovery, enriches findings with live CVE data, calculates risk scores, and tracks historical exposure over time.
 
 ---
 
-## Tech stack
+## Overview
 
-Use this stack:
+This project simulates a lightweight security analysis platform that:
 
-* **C++** → scanner engine
-* **Python + FastAPI** → backend API
-* **PostgreSQL** → result storage
-* **Python ML logic** → risk scoring/anomaly logic
-* **Docker** → containerized deployment
+* Scans hosts and networks for open ports
+* Identifies exposed services
+* Enriches findings with real-world CVEs
+* Calculates risk scores and priority levels
+* Stores scan history in PostgreSQL
+* Tracks changes in exposure across scans
 
-Optional later:
-
-* React dashboard
-* AWS/GCP deployment
-
-Do **not** start with the dashboard.
+It’s designed to demonstrate practical skills in backend engineering, networking, and security analysis.
 
 ---
 
-## Build order
+## Features
 
-### Phase 1 — Scanner engine
+### Network Scanning
 
-Features:
+* Supports single IPs and CIDR ranges
+* Asynchronous scanning for performance
+* Service detection (e.g., MySQL, PostgreSQL, HTTP)
 
-* target single IP
-* target CIDR subnet
-* configurable port range
-* multithreaded TCP scan
-* timeout handling
-* banner grabbing for common ports:
+### Vulnerability Enrichment
 
-  * 22
-  * 80
-  * 443
-  * 21
-  * 25
-* structured JSON output
+* Integrates live CVE data based on detected services
+* Attaches vulnerability descriptions to findings
 
-Output per finding:
+### Risk Engine
 
-* IP
-* port
-* state
-* service guess
-* banner
-* timestamp
+* Computes:
 
-Example:
+  * Risk score
+  * Risk level (low / medium / high)
+* Based on exposed services and known vulnerabilities
+
+### ML-Based Prioritization
+
+* Assigns priority scores to hosts
+* Helps identify which assets should be addressed first
+
+### Historical Tracking
+
+* Stores scans, hosts, and findings in PostgreSQL
+* Tracks:
+
+  * Risk changes over time
+  * Newly opened or closed ports
+* Provides trend analysis between scans
+
+### REST API (FastAPI)
+
+* Fully documented via Swagger (`/docs`)
+* Endpoints for scans, hosts, history, and summaries
+
+---
+
+## Tech Stack
+
+* **Backend:** FastAPI
+* **Database:** PostgreSQL
+* **ORM:** SQLAlchemy
+* **Async:** asyncio
+* **Containerization:** Docker + Docker Compose
+
+---
+
+## Architecture
+
+```
+Client (Swagger / curl)
+        ↓
+FastAPI (main.py)
+        ↓
+ ┌───────────────┬───────────────┬───────────────┐
+ │ Scanner       │ CVE Engine    │ Risk Engine   │
+ │               │               │               │
+ └───────────────┴───────────────┴───────────────┘
+        ↓
+ ML Prioritization Engine
+        ↓
+ PostgreSQL (Scans, Hosts, Findings)
+```
+
+---
+
+## Setup (Docker)
+
+### 1. Clone the repo
+
+```bash
+git clone <your-repo-url>
+cd network-risk-platform
+```
+
+### 2. Run the system
+
+```bash
+docker compose up --build
+```
+
+### 3. Access API
+
+```
+http://localhost:8000/docs
+```
+
+---
+
+## Example Usage
+
+### Run a Scan
+
+```http
+POST /scan
+```
 
 ```json
 {
-  "host": "192.168.1.10",
-  "port": 22,
-  "state": "open",
-  "service": "ssh",
-  "banner": "OpenSSH_8.9",
-  "timestamp": "2026-03-16T16:00:00Z"
+  "host": "127.0.0.1",
+  "ports": "3306,5432"
 }
 ```
 
-### Phase 2 — Backend API
-
-Then build the backend around it.
-
-Endpoints:
-
-* `POST /scan` → launch scan
-* `GET /scans/{id}` → scan summary
-* `GET /hosts` → hosts discovered
-* `GET /hosts/{ip}` → detailed host findings
-* `GET /risks/{ip}` → host risk score
-
-Backend jobs:
-
-* receive scan request
-* call scanner
-* parse JSON
-* store findings in PostgreSQL
-* return scan results
-
-### Phase 3 — ML/risk layer
-
-Keep ML simple and useful.
-
-Version 1:
-
-* rule-based + lightweight score
-
-Example features:
-
-* number of open ports
-* risky ports exposed
-* outdated banner match
-* unusual service combinations
-* number of internet-facing services
-
-Example output:
+### Example Response
 
 ```json
 {
-  "host": "192.168.1.10",
-  "risk_score": 78,
-  "risk_level": "high",
-  "reasons": [
-    "SSH exposed",
-    "Multiple high-risk ports open",
-    "Outdated service banner detected"
+  "scan_id": 7,
+  "target": "127.0.0.1",
+  "hosts_scanned": 1,
+  "open_ports_found": 2,
+  "risk": {
+    "risk_score": 50,
+    "risk_level": "medium"
+  },
+  "ml_priority": {
+    "priority_score": 70,
+    "priority_level": "high"
+  },
+  "results": [
+    {
+      "port": 3306,
+      "service": "mysql",
+      "cves": [...]
+    },
+    {
+      "port": 5432,
+      "service": "postgresql",
+      "cves": [...]
+    }
   ]
 }
 ```
 
-Later, if you want true ML:
+---
 
-* Isolation Forest for anomaly detection
-* clustering hosts by service profile
+## API Endpoints
 
-But first finish the scoring pipeline.
+### Scanning
 
-### Phase 4 — Docker
+* `POST /scan`
 
-Dockerize:
+### Scan Data
 
-* scanner service
-* FastAPI backend
-* PostgreSQL
+* `GET /scans`
+* `GET /scans/{scan_id}`
+* `GET /scans/{scan_id}/summary`
 
-Use `docker-compose.yml`.
+### Hosts
 
-That gives you cloud/devops coverage already.
+* `GET /hosts`
+* `GET /hosts/{ip}`
+
+### Risk & History
+
+* `GET /risks/{ip}`
+* `GET /hosts/{ip}/history`
+* `GET /hosts/{ip}/trend`
 
 ---
 
-## Suggested repo structure
+## Key Design Decisions
 
-```text
-network-risk-platform/
-│
-├── scanner/
-│   ├── src/
-│   │   ├── main.cpp
-│   │   ├── scanner.cpp
-│   │   ├── scanner.hpp
-│   │   ├── banner.cpp
-│   │   ├── banner.hpp
-│   │   ├── subnet.cpp
-│   │   ├── subnet.hpp
-│   │   ├── thread_pool.cpp
-│   │   └── thread_pool.hpp
-│   ├── CMakeLists.txt
-│   └── README.md
-│
-├── backend/
-│   ├── app/
-│   │   ├── main.py
-│   │   ├── routes/
-│   │   │   ├── scan.py
-│   │   │   ├── hosts.py
-│   │   │   └── risks.py
-│   │   ├── services/
-│   │   │   ├── scan_runner.py
-│   │   │   ├── parser.py
-│   │   │   └── risk_engine.py
-│   │   ├── db/
-│   │   │   ├── models.py
-│   │   │   ├── session.py
-│   │   │   └── crud.py
-│   │   └── schemas.py
-│   ├── requirements.txt
-│   └── Dockerfile
-│
-├── ml/
-│   ├── feature_engineering.py
-│   ├── risk_scoring.py
-│   └── anomaly_detection.py
-│
-├── database/
-│   └── init.sql
-│
-├── docker-compose.yml
-├── .gitignore
-└── README.md
-```
+* **Async scanning** improves performance across multiple targets
+* **Service-based CVE mapping** provides realistic vulnerability context
+* **Normalized database schema** supports historical analysis
+* **Modular engines** (scanner, risk, ML, CVE) keep logic clean and extensible
 
 ---
 
+## Future Improvements
 
-## Minimum viable database schema
-
-### `scans`
-
-* id
-* target
-* started_at
-* completed_at
-* status
-
-### `hosts`
-
-* id
-* scan_id
-* ip_address
-* risk_score
-* risk_level
-
-### `findings`
-
-* id
-* host_id
-* port
-* protocol
-* state
-* service
-* banner
-
+* Version-based CVE matching (more accurate vulnerability detection)
+* Authentication and user accounts
+* Frontend dashboard (React or similar)
+* Real-time scan progress tracking
+* Integration with external threat intelligence feeds
 
 ---
 
-## What to finish this week
+## Why This Project Matters
 
-### Day 1
+This project demonstrates:
 
-Finish scanner core:
-
-* threaded TCP connect scanning
-* port range support
-* JSON output
-
-### Day 2
-
-Add:
-
-* CIDR subnet support
-* banner grabbing
-* service guessing
-
-### Day 3
-
-Build FastAPI backend:
-
-* POST `/scan`
-* GET `/hosts/{ip}`
-
-### Day 4
-
-Set up PostgreSQL:
-
-* store scan and finding data
-* parse scanner output into DB
-
-### Day 5
-
-Add risk scoring:
-
-* feature extraction
-* simple score + reasons
-
-### Day 6
-
-Dockerize everything:
-
-* backend
-* DB
-* scanner execution flow
-
-### Day 7
-
-Polish:
-
-* README
-* screenshots
-* architecture diagram
-* sample outputs
+* Real-world backend system design
+* API development with FastAPI
+* Working with asynchronous I/O
+* Database modeling and persistence
+* Security-focused thinking (risk + vulnerabilities)
+* Ability to build and deploy containerized systems
 
 ---
 
-## What “finished” actually means
+## Author
 
-You do **not** need:
-
-* fancy frontend
-* full Nmap-level fingerprinting
-* advanced deep learning
-* Kubernetes
-* distributed workers
-
-A project is finished when:
-
-* it runs
-* it stores results
-* it produces risk output
-* it is containerized
-* you can demo it cleanly
-
-That’s enough.
+Sirish Patibanda
+GitHub: 
 
 ---
-
-##  final demo flow
-
-1. submit scan for `192.168.1.0/24`
-2. scanner finds hosts and open ports
-3. backend stores results
-4. API returns service/banner data
-5. risk engine assigns host scores
-6. Docker runs the stack locally
-
-
-
-## Best final resume framing after it’s done
-
-You’ll be able to honestly frame it like this:
-
-* built a multithreaded network recon engine in C++
-* developed a backend API and persistent storage layer
-* implemented ML-based host risk scoring
-* containerized cloud-ready services with Docker
-
-That is exactly the multi-role coverage you want.
-
-Next, I’d write the **exact MVP feature checklist** so you can build it without overcomplicating it.
